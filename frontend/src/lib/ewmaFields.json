@@ -1,0 +1,18 @@
+{
+  "user": [
+    { "field": "typical_event_count", "label": "Events per run" },
+    { "field": "auth_failure_ratio", "label": "Auth failure ratio" },
+    { "field": "off_hours_ratio", "label": "Off-hours ratio" },
+    { "field": "network_event_rate", "label": "Network events per run" }
+  ],
+  "host": [
+    { "field": "typical_process_count", "label": "Processes per run" },
+    { "field": "typical_user_count", "label": "Users per run" },
+    { "field": "typical_network_count", "label": "Network events per run" },
+    { "field": "typical_auth_count", "label": "Auth events per run" },
+    { "field": "typical_auth_failure_ratio", "label": "Auth failure ratio" }
+  ],
+  "ip": [
+    { "field": "typical_event_count", "label": "Events per run" }
+  ]
+}

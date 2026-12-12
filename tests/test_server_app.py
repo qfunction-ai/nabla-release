@@ -6,8 +6,11 @@ from nabla.server import app
 
 def test_app_builds_with_routes():
     """The FastAPI app assembles and exposes the expected route families."""
-    client = TestClient(app, raise_server_exceptions=False)
-    paths = {r.path for r in app.routes}
+    # Version-stable route source: newer starlette wraps included routers
+    # in opaque _IncludedRouter objects (no .path, no .routes), so
+    # app.routes no longer flattens APIRouter paths. The OpenAPI spec is
+    # the same route surface, assembled by FastAPI itself (Dec 2026).
+    paths = set(app.openapi().get("paths", {}).keys())
     assert "/health" in paths
     assert any(p.startswith("/api/entities") for p in paths)
     assert any(p.startswith("/api/incidents") for p in paths)

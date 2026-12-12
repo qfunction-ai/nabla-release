@@ -29,9 +29,23 @@ def _fresh_dir():
     return d
 
 
+def _iso_hours_ago(hours: float) -> str:
+    """Clock-independent event timestamps.
+
+    These tests lean on the pending store's 7-day data-clock span cap
+    (hold_pending drops batches older than now-7d). Hardcoded fixture
+    dates (2026-11-1X) silently rotted once wall-clock passed Nov 26 —
+    the suite ran green on Nov 23 and nobody ran it again until Dec 11,
+    when the span cap 'correctly' dropped the 22-day-old held batch.
+    Timestamps must be relative to now."""
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+
+
 def _warm_dave(store, days=5, per_hour=6):
+    # hours-ago grid, oldest first; keeps the same 30-observation warm state
     evts = [{"user": "dave", "action": "x", "type": "authentication",
-             "timestamp": f"2026-11-1{d}T0{h}:00:00Z"}
+             "timestamp": _iso_hours_ago(hours=((days - d) * 24) + per_hour - h)}
             for d in range(days) for h in range(per_hour)]
     for _ in range(40):
         store.update_user("dave", evts)
@@ -52,7 +66,7 @@ class TestS6ApprovedDrain:
         flag_quarantine(["dave"])
         store.update_user("dave", [{"user": "dave", "action": "y",
                                     "type": "authentication",
-                                    "timestamp": "2026-11-19T01:00:00Z"}])
+                                    "timestamp": _iso_hours_ago(1)}])
         store.save()
         approve_pending("dave")
         flag_quarantine(["dave"])  # same-run re-flag, pipeline order
@@ -80,7 +94,7 @@ class TestS6ApprovedDrain:
         flag_quarantine(["dave"])
         store.update_user("dave", [{"user": "dave", "action": "y",
                                     "type": "authentication",
-                                    "timestamp": "2026-11-19T01:00:00Z"}])
+                                    "timestamp": _iso_hours_ago(1)}])
         store.save()
         held = (_load_pending() or {}).get("dave", [])
         assert len(held) == 1, "live batch under hold must go to pending, not the profile"

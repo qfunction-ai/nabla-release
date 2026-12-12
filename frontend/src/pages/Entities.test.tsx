@@ -35,10 +35,16 @@ const entitiesPage = {
   total: 3, limit: 50, offset: 0,
 };
 
+// Plan F9: detail fixtures corrected to the REAL wire shape —
+// typical_ips is the RecencySet {members, last_seen} object (never a bare
+// array), and there is no `ewma` key on the wire (the EWMA fields are
+// typical_event_count, auth_failure_ratio, off_hours_ratio,
+// network_event_rate at the top level).
 const detail = (isMachine: boolean) => ({
   type: 'user', warm: true, observation_count: 40,
   first_seen: '2026-08-01T00:00:00Z', last_seen: '2026-08-16T00:00:00Z',
-  environment_facts: [], ewma: {}, typical_ips: [],
+  environment_facts: [],
+  typical_ips: { members: [], last_seen: {} },
   peer_group: null, is_machine: isMachine,
   quarantine: isMachine ? null : entitiesPage.entities[0].quarantine,
 });

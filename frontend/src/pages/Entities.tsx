@@ -2,25 +2,30 @@ import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../lib/api';
 import Timeline from '../components/Timeline';
+import ErrorBoundary from '../components/ErrorBoundary';
+import ewmaFields from '../lib/ewmaFields.json';
 import type { components } from '../types/api';
 
 // R-4: generated from the entities response model
 type Entity = components['schemas']['EntitySummary'];
 type QuarantineState = components['schemas']['QuarantineState'];
 
+// RecencySet wire shape (A11 storage serializer). Corrected to the REAL
+// wire (plan F2/F6): the detail endpoint ships profile.to_dict() with no
+// declared response model, so this interface is the contract until the
+// post-filming response model lands. Never re-type these as flat arrays —
+// that is the bug this fixes.
 interface EntityDetail {
   type: string;
   warm: boolean;
-  // Phase 2 (mockup 04) — hand-typed until the detail endpoint gets its
-  // response model in Phase 3; the list rows already use generated types.
   is_machine?: boolean;
   quarantine?: QuarantineState | null;
   observation_count?: number;
   first_seen?: string | null;
   last_seen?: string | null;
-  environment_facts: string[];
-  ewma?: Record<string, number>;
-  typical_ips?: string[];
+  environment_facts?: string[];
+  typical_ips?: { members: string[]; last_seen?: Record<string, string> };
+  typical_hours?: { members: number[]; last_seen?: Record<string, string> };
   peer_group?: { group_id: string; label: string; members: string[]; centroid?: unknown } | null;
   risk_score?: {
     overall: number;
@@ -252,6 +257,7 @@ export default function Entities() {
         <div>
           {selected ? (
             detail ? (
+              <ErrorBoundary>
               <div>
                 <div className="section-title" data-symbol="∇">ENTITY DETAIL</div>
                 <div className="card" style={{ marginBottom: 16 }}>
@@ -469,33 +475,101 @@ export default function Entities() {
                   </div>
                 )}
 
-                {/* EWMA values */}
-                {detail.ewma && typeof detail.ewma === 'object' && (
-                  <div className="card" style={{ marginBottom: 16 }}>
-                    <div className="section-title" data-symbol="∂">EWMA VALUES</div>
-                    <div style={{ fontFamily: 'var(--font-display)', fontSize: 10, color: 'var(--text-tertiary)', marginBottom: 8 }}>
-                      Exponentially-weighted recent-activity baselines the entity detectors compare against
+                {/* EWMA values — per-run baselines, PER ENTITY TYPE (plan V1/F5).
+                    Field lists come from src/lib/ewmaFields.json; the backend
+                    contract test asserts that same file against each profile
+                    class's _EWMA_FIELDS (W2: one data file, both sides read). */}
+                {(() => {
+                  const fields = (ewmaFields as Record<string, { field: string; label: string }[]>)[detail.type] || [];
+                  if (fields.length === 0) return null;
+                  const rec = detail as unknown as Record<string, unknown>;
+                  return (
+                    <div className="card" style={{ marginBottom: 16 }}>
+                      <div className="section-title" data-symbol="∂">EWMA VALUES</div>
+                      <div style={{ fontFamily: 'var(--font-display)', fontSize: 10, color: 'var(--text-tertiary)', marginBottom: 8 }}>
+                        Exponentially-weighted per-run baselines the entity detectors compare against
+                      </div>
+                      {fields.map(({ field, label }) => {
+                        const ew = rec[field] as { value?: number; n?: number } | undefined;
+                        if (!ew || typeof ew.value !== 'number') {
+                          // I3 (implementation review): a missing/malformed EWMA
+                          // field is a shape bug, not missing data — loud, never
+                          // a silently vanished row on a filmed page.
+                          console.error(`EWMA field ${field}: unexpected data shape (expected {value, variance, alpha, n})`, ew);
+                          return (
+                            <div className="entity-field" key={field}>
+                              <div className="field-label">{label}</div>
+                              <div className="field-value">
+                                <span style={{ fontFamily: 'var(--font-display)', fontSize: 10, color: 'var(--warning, #b8860b)' }}>
+                                  UNEXPECTED DATA SHAPE
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="entity-field" key={field}>
+                            <div className="field-label">{label}</div>
+                            <div className="field-value">
+                              {ew.value.toFixed(2)}
+                              {typeof ew.n === 'number' && (
+                                <span style={{ marginLeft: 8, fontFamily: 'var(--font-display)', fontSize: 10, color: 'var(--text-tertiary)' }}>
+                                  n={ew.n}
+                                </span>
+                              )}
+                              <span style={{ marginLeft: 8, fontFamily: 'var(--font-display)', fontSize: 9, color: 'var(--text-tertiary)' }}>
+                                {field}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <pre style={{ fontFamily: 'var(--font-display)', fontSize: 12, color: 'var(--text-secondary)', whiteSpace: 'pre-wrap' }}>
-                      {JSON.stringify(detail.ewma, null, 2)}
-                    </pre>
-                  </div>
-                )}
+                  );
+                })()}
 
-                {/* Typical behavior */}
-                {detail.typical_ips && (
-                  <div className="card" style={{ marginBottom: 16 }}>
-                    <div className="section-title" data-symbol="∇">TYPICAL SOURCE IPS</div>
-                    <div style={{ fontFamily: 'var(--font-display)', fontSize: 10, color: 'var(--text-tertiary)', marginBottom: 8 }}>
-                      Addresses this account has historically connected from — new addresses feed the entity_new_ip detector
+                {/* Typical source IPs (plan F2/F8). Wire shape is the RecencySet
+                    {members, last_seen} object. Expected shape = object with a
+                    members array; ANYTHING else — including a bare array, which
+                    the backend never sends — renders the loud UNEXPECTED DATA
+                    SHAPE note (never a silent false "no data"). Absent key
+                    (hosts/IPs have no typical_ips) renders nothing. */}
+                {(() => {
+                  const t = detail.typical_ips;
+                  if (t === undefined || t === null) return null;
+                  const members = Array.isArray((t as { members?: unknown }).members)
+                    ? (t as { members: string[] }).members
+                    : null;
+                  if (members === null) {
+                    console.error('typical_ips: unexpected data shape (expected {members, last_seen})', t);
+                    return (
+                      <div className="card" style={{ marginBottom: 16, borderColor: 'var(--warning-border, #b8860b)' }}>
+                        <div className="section-title" data-symbol="!">UNEXPECTED DATA SHAPE</div>
+                        <div style={{ fontFamily: 'var(--font-display)', fontSize: 11, color: 'var(--text-secondary)' }}>
+                          typical_ips did not match the expected shape — this is a bug, not missing data.
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="card" style={{ marginBottom: 16 }}>
+                      <div className="section-title" data-symbol="∇">TYPICAL SOURCE IPS</div>
+                      <div style={{ fontFamily: 'var(--font-display)', fontSize: 10, color: 'var(--text-tertiary)', marginBottom: 8 }}>
+                        Addresses this account has historically connected from — new addresses feed the entity_new_ip detector
+                      </div>
+                      <div className="tag-list">
+                        {members.map((ip: string) => (
+                          <span className="tag" key={ip}>{ip}</span>
+                        ))}
+                        {members.length === 0 && (
+                          <span style={{ fontFamily: 'var(--font-display)', fontSize: 10, color: 'var(--text-tertiary)', fontStyle: 'italic' }}>
+                            none recorded yet
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="tag-list">
-                      {(detail.typical_ips as string[]).map((ip: string) => (
-                        <span className="tag" key={ip}>{ip}</span>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* ENVIRONMENT CONTEXT card removed (UI2a item 2b): the detail endpoint's
                     environment_facts field reads the entities dict — it duplicated ENTITY CONTEXT.
@@ -504,6 +578,7 @@ export default function Entities() {
                 {/* Entity context editor (UI-2) — facts scoped to THIS entity */}
                 <EntityContextEditor entityId={selected} />
               </div>
+              </ErrorBoundary>
             ) : (
               <div className="loading">Loading detail</div>
             )
