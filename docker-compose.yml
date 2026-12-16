@@ -7,11 +7,8 @@ services:
       - OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
       - LETTA_PG_URI=${LETTA_PG_URI:-postgresql://${POSTGRES_USER:-nabla}:${POSTGRES_PASSWORD}@postgres:5432/letta}
       - GLOBAL_MAX_CONTEXT_WINDOW_LIMIT=${GLOBAL_MAX_CONTEXT_WINDOW_LIMIT:-32768}
-      # Canary exfiltration tripwire off: zero-tool supervisor, localhost-bound,
-      # single user — no injection surface; holdback taxes every chat response.
-      # Default is ON in the fork; this is a deliberate local-only opt-out.
-      # D8: canary enabled by default — untrusted log content reaches the LLM;
-      # opt out explicitly if the latency cost matters in your environment
+      # Canary enabled by default — opt out explicitly if the latency
+      # cost matters in your environment
       - LETTA_CANARY_ENABLED=${LETTA_CANARY_ENABLED:-true}
       # Secure mode is the default in 0.16.38; explicit here to document
       # intent and keep the password mapping visible. One value, two env
