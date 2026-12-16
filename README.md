@@ -197,7 +197,6 @@ Thirty thresholds self-tune via reinforcement learning:
 | `entity_behavior_composite_threshold` | 0.1–1.0 | 0.6 | Entity behavior composite score cutoff |
 | `entity_host_composite_threshold` | 0.1–1.0 | 0.6 | Entity host composite score cutoff |
 
-- **Q-learning agent** — Tabular Q-learning over discretized state (threshold bin, precision bucket, volume bucket). Epsilon-greedy (ε=0.1), α=0.1, γ=0.3. Adjusts all 30 thresholds per cycle.
 - **Thompson Sampling bandit** — Beta(α,β) posterior per detection method (27 methods). Tracks which methods produce confirmed vs. dismissed findings.
 - **Reward signal** — Confirmed findings: +10. Dismissed: -2. Volume penalty: -0.1/alert. Precision = confirmed / total.
 
@@ -303,8 +302,8 @@ Eight state files are bundled: entity_profiles, rl_state, gcn_lof_model, environ
 
 ```bash
 # Clone
-git clone git@github.com:qfunction-ai/delta.git
-cd nabla
+git clone https://github.com/qfunction-ai/nabla-release.git
+cd nabla-release
 
 # Configure environment
 cp .env.example .env
@@ -645,7 +644,3 @@ frontend/
 - `tool_exec_environment_variables` must be set via raw REST API — SDK silently fails
 - Tool schema generator requires docstrings, type annotations, and `Args:` descriptions on **every** function in the source code — including nested helpers. Missing any of these causes `BadRequestError: Failed to derive json schema`
 - Letta AST parser picks the LAST function definition — all helpers must be defined BEFORE the main tool function
-
-## License
-
-Proprietary. All rights reserved.
